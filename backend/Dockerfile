@@ -1,8 +1,8 @@
-# HirKaar backend — Alembic migrations + FastAPI (Postgres / Neon / RDS / etc.).
+# GO In Works backend — Alembic migrations + FastAPI (Postgres / Neon / RDS / etc.).
 # Build with this directory as context:
 #
-#   docker build -f Dockerfile -t hirekaar-api .
-#   (run from ./backend, or: docker build -f backend/Dockerfile -t hirekaar-api ./backend)
+#   docker build -f Dockerfile -t goinworks-api .
+#   (run from ./backend, or: docker build -f backend/Dockerfile -t goinworks-api ./backend)
 #
 FROM python:3.12-slim-bookworm
 
@@ -17,13 +17,14 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends libpq5 \
   && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY requirements.txt requirements-dev.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY alembic.ini ./
+COPY alembic.ini pytest.ini ./
 COPY alembic ./alembic
 COPY app ./app
 COPY scripts ./scripts
+COPY tests ./tests
 COPY docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
 

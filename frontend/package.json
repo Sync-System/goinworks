@@ -1,5 +1,5 @@
 {
-  "name": "hirkaar",
+  "name": "goinworks",
   "version": "0.1.0",
   "private": true,
   "engines": {
@@ -12,6 +12,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@sentry/nextjs": "^10.69.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "next": "^15.1.0",
@@ -20,12 +21,12 @@
     "react-hot-toast": "^2.5.1"
   },
   "devDependencies": {
-    "dotenv": "^16.4.7",
     "@eslint/eslintrc": "^3.2.0",
     "@types/leaflet": "^1.9.15",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.1",
+    "dotenv": "^16.4.7",
     "eslint": "^9.17.0",
     "eslint-config-next": "^15.1.0",
     "postcss": "^8.4.49",

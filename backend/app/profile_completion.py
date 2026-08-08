@@ -13,7 +13,9 @@ def _worker_completion(db: Session, u: User) -> tuple[bool, list[str]]:
     if not (u.cnic_number or "").strip():
         gaps.append("CNIC number")
     if not (u.cnic_photo_url or "").strip():
-        gaps.append("CNIC photo URL")
+        gaps.append("CNIC photo")
+    if not (u.police_certificate_url or "").strip():
+        gaps.append("police character certificate")
     n = db.scalar(select(func.count()).select_from(WorkerSkill).where(WorkerSkill.user_id == u.id)) or 0
     if n == 0:
         gaps.append("at least one skill")

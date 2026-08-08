@@ -2,8 +2,8 @@
 
 ## Pattern
 
-1. **ECR** — push `hirekaar-web` and `hirekaar-api` images (see `deploy/k8s/README.md` build commands with your registry URL replaced by `ACCOUNT.dkr.ecr.REGION.amazonaws.com/hirekaar-...`).
-2. **RDS PostgreSQL** (recommended) or self-managed Postgres — create database `hirekaar` and user; use the connection string as **`DATABASE_URL`** for the API task (SQLAlchemy format: `postgresql+psycopg2://user:pass@host:5432/hirekaar`).
+1. **ECR** — push `goinworks-web` and `goinworks-api` images (see `deploy/k8s/README.md` build commands with your registry URL replaced by `ACCOUNT.dkr.ecr.REGION.amazonaws.com/goinworks-...`).
+2. **RDS PostgreSQL** (recommended) or self-managed Postgres — create database `goinworks` and user; use the connection string as **`DATABASE_URL`** for the API task (SQLAlchemy format: `postgresql+psycopg2://user:pass@host:5432/goinworks`).
 3. **Secrets Manager / SSM** — store `DATABASE_URL`, `NEXT_PUBLIC_*`, and any server keys; inject as task definition secrets.
 4. **Task definitions**
    - **API**: container port **8000**, command from image entrypoint (Alembic upgrade + uvicorn). For many releases, run migrations as a **one-shot task** before deploying new API revision instead of on every container start.

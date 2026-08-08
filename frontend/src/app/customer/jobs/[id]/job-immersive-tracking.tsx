@@ -20,11 +20,16 @@ export function JobImmersiveTracking({
 }) {
   const isCustomer = meRole === "customer" && meId === job.customer_id;
   const isWorker = meRole === "worker" && meId != null && meId === job.assigned_worker_id;
-  const headline = isCustomer
-    ? "Professional is on the way"
-    : isWorker
-      ? "Navigate to the job"
-      : "Live tracking";
+  const pendingConfirmation = job.status === "pending_completion";
+  const headline = pendingConfirmation
+    ? isCustomer
+      ? "Confirm the work is done"
+      : "Waiting for customer confirmation"
+    : isCustomer
+      ? "Professional is on the way"
+      : isWorker
+        ? "Navigate to the job"
+        : "Live tracking";
 
   const backHref = meRole === "worker" ? "/worker/dashboard" : "/customer/jobs";
   const backLabel = meRole === "worker" ? "Dashboard" : "Orders";
@@ -62,7 +67,7 @@ export function JobImmersiveTracking({
       <div className="pointer-events-auto relative z-20 max-h-[50vh] min-h-[100px] shrink-0 overflow-y-auto overscroll-contain rounded-t-[1.85rem] border border-white/10 border-b-0 bg-gradient-to-b from-neutral-900/98 via-neutral-950/99 to-neutral-950 shadow-[0_-16px_60px_rgba(0,0,0,0.75)] backdrop-blur-2xl">
         <div className="mx-auto flex max-w-lg flex-col px-4 pb-2 pt-3">
           <div className="mx-auto mb-2 h-1 w-11 rounded-full bg-white/25" />
-          <p className="text-center text-[10px] font-bold uppercase tracking-[0.28em] text-lime-300/80">HirKaar</p>
+          <p className="text-center text-[10px] font-bold uppercase tracking-[0.28em] text-lime-300/80">GO In Works</p>
           <h2 className="mt-1 text-center text-xl font-semibold tracking-tight text-white">{headline}</h2>
           <p className="mt-2 line-clamp-2 text-center text-sm text-neutral-400">{job.title}</p>
         </div>

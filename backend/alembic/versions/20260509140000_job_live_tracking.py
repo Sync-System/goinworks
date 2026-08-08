@@ -1,4 +1,4 @@
-"""Live map pin for in_progress jobs only (InDrive-style on-trip tracking).
+"""Live map pin for in_progress jobs only (on-trip tracking).
 
 Revision ID: 20260509140000
 Revises: 20260509120000

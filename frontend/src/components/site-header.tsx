@@ -11,7 +11,7 @@ export async function SiteHeader() {
     <header className="sticky top-0 z-40 border-b border-neutral-950/10 bg-[#f5f5ef]/90 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
         <Link href="/" className="rounded-full bg-neutral-950 px-3 py-1.5 text-sm font-black tracking-tight text-lime-300">
-          HirKaar
+          GO In Works
         </Link>
         <nav className="flex flex-wrap items-center gap-3 text-sm font-bold text-neutral-700">
           <Link href="/customer/jobs" className="hover:text-neutral-950">

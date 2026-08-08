@@ -1,3 +1,5 @@
+import { AdminKycPanel } from "@/app/admin/admin-kyc-panel";
+import { AdminTopupPanel } from "@/app/admin/admin-topup-panel";
 import { apiFetch } from "@/lib/api-server";
 
 export default async function AdminPage() {
@@ -6,7 +8,14 @@ export default async function AdminPage() {
   const stats = statsRes.ok ? await statsRes.json() : null;
   const users = usersRes.ok ? await usersRes.json() : [];
   const s = (stats as { users?: number; jobs?: number; bids?: number } | null) ?? {};
-  const typedUsers = users as { id: string; phone: string; full_name: string; role: string; profile_completed: boolean }[];
+  const typedUsers = users as {
+    id: string;
+    phone: string;
+    full_name: string;
+    role: string;
+    profile_completed: boolean;
+    kyc_status?: string;
+  }[];
 
   return (
     <div className="-mt-0 flex min-h-[calc(100dvh-3.5rem)] bg-white">
@@ -49,6 +58,9 @@ export default async function AdminPage() {
         </header>
 
         <div className="flex-1 space-y-8 overflow-y-auto p-4 md:p-8">
+          <AdminTopupPanel />
+          <AdminKycPanel />
+
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="rounded-2xl border border-neutral-950/10 bg-white p-6">
               <p className="text-sm font-medium text-neutral-500">Total Users</p>
@@ -133,9 +145,27 @@ export default async function AdminPage() {
                         </span>
                       </td>
                       <td className="px-6 py-4">
-                        <span className={u.profile_completed ? "font-bold text-lime-700" : "font-bold text-amber-600"}>
-                          {u.profile_completed ? "Verified" : "Pending Review"}
-                        </span>
+                        {u.role === "worker" ? (
+                          <span
+                            className={
+                              u.kyc_status === "verified"
+                                ? "font-bold text-lime-700"
+                                : u.kyc_status === "rejected"
+                                  ? "font-bold text-red-600"
+                                  : "font-bold text-amber-600"
+                            }
+                          >
+                            {u.kyc_status === "verified"
+                              ? "Verified"
+                              : u.kyc_status === "rejected"
+                                ? "Rejected"
+                                : u.kyc_status === "pending"
+                                  ? "Pending Review"
+                                  : "Not submitted"}
+                          </span>
+                        ) : (
+                          <span className="font-bold text-neutral-400">—</span>
+                        )}
                       </td>
                       <td className="px-6 py-4 font-bold">{u.phone}</td>
                       <td className="px-6 py-4">

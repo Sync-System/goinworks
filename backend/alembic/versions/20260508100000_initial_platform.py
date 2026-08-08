@@ -1,4 +1,4 @@
-"""HirKaar unified platform — Pakistan-first, worldwide-ready (country codes).
+"""GO In Works unified platform — Pakistan-first, worldwide-ready (country codes).
 
 Revision ID: 20260508100000
 Revises:

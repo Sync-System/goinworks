@@ -1,11 +1,11 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: hirekaar-web
-  namespace: hirekaar
+  name: goinworks-web
+  namespace: goinworks
 spec:
   selector:
-    app: hirekaar-web
+    app: goinworks-web
   ports:
     - port: 80
       targetPort: 3000
@@ -13,27 +13,27 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: hirekaar-web
-  namespace: hirekaar
+  name: goinworks-web
+  namespace: goinworks
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app: hirekaar-web
+      app: goinworks-web
   template:
     metadata:
       labels:
-        app: hirekaar-web
+        app: goinworks-web
     spec:
       containers:
         - name: web
-          image: hirekaar-web:latest
+          image: goinworks-web:latest
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
           envFrom:
             - secretRef:
-                name: hirekaar-web-env
+                name: goinworks-web-env
           readinessProbe:
             httpGet:
               path: /api/health

@@ -5,7 +5,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 
 import { CATEGORIES, CITIES, CATEGORY_LABELS, type Category } from "@/types";
-import { hirekaarApi } from "@/lib/api-browser";
+import { platformApi } from "@/lib/api-browser";
 
 export function NewJobForm() {
   const router = useRouter();
@@ -55,7 +55,7 @@ export function NewJobForm() {
         body.site_lng = site_lng;
       }
 
-      const res = await fetch(hirekaarApi("/jobs"), {
+      const res = await fetch(platformApi("/jobs"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -65,8 +65,14 @@ export function NewJobForm() {
         toast.error(JSON.stringify((data as { detail?: unknown }).detail ?? data));
         return;
       }
-      toast.success("Job posted");
-      router.push(`/customer/jobs/${(data as { id: string }).id}`);
+      const posted = data as { id: string; matched_workers?: number };
+      const n = posted.matched_workers ?? 0;
+      toast.success(
+        n > 0
+          ? `Broadcasting to ${n} available worker${n === 1 ? "" : "s"} nearby`
+          : "Job posted — searching for available workers",
+      );
+      router.push(`/customer/jobs/${posted.id}`);
       router.refresh();
     } finally {
       setLoading(false);

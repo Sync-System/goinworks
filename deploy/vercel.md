@@ -1,47 +1,88 @@
-# Deploy HirKaar frontend on Vercel
+# Deploy the backend (FastAPI) to Vercel
 
-Vercel runs **only the Next.js app** in **`frontend/`**. **FastAPI** can run on **[Render](https://render.com)** (see **`deploy/render.md`**), another host, or a **second Vercel project** that serves the API. **PostgreSQL** must be reachable by that API (e.g. **[Neon](https://neon.tech)**).
+The frontend deploys separately to **Netlify** (`deploy/netlify.md`) — this doc is
+only for the FastAPI API, using a Postgres database on **Neon**.
 
-The Next.js **server** calls FastAPI using **`API_BASE_URL`** (or legacy **`API_INTERNAL_URL`**) in route handlers. The browser only talks to your Next app (`/api/*`); it does **not** need a `NEXT_PUBLIC_*` URL for the API.
+## 1. Create the project
 
-### Two Vercel projects (typical pattern)
+- **New Project** → import this repo.
+- **Root Directory:** `backend`
+- **Framework Preset:** Other
+- Vercel auto-detects `backend/api/index.py` as a Python serverless function (via
+  `backend/vercel.json`, which rewrites every path to it) and installs
+  `backend/requirements.txt` automatically.
 
-| App | Example |
-|-----|--------|
-| Next (this project) | `https://your-app.vercel.app` |
-| FastAPI (separate deploy) | `https://your-api.vercel.app` |
+## 2. Set environment variables
 
-On the **frontend** Vercel project set **`API_BASE_URL`** to the API origin (**no trailing slash**). Set **`NEXT_PUBLIC_APP_URL`** to the frontend origin so builds and any future absolute links match that environment.
+Copy every key from `backend/.env.example` into **Project → Settings →
+Environment Variables**. The two that need real values before first deploy:
 
-## 1. Deploy the API and database
+- **`DATABASE_URL`** — from Neon (see below). This is the *only* database
+  variable the app needs; `POSTGRES_*` pieces are just a local-Docker fallback
+  and are ignored whenever `DATABASE_URL` is set.
+- **`JWT_SECRET`** — `openssl rand -hex 32`. `ENVIRONMENT=production` (already
+  the default in `.env.example`) makes the app refuse to boot with the
+  placeholder secret, so this one is required.
+- **`CORS_ORIGINS`** — your Netlify site's exact origin (e.g.
+  `https://your-site.netlify.app`).
 
-If the API is not on Vercel: follow **`deploy/render.md`** (API in `backend/`) and Neon for Postgres, then copy the public API URL (e.g. `https://hirekaar-api.onrender.com`). If the API is already deployed on another host (including a separate Vercel project), use that HTTPS origin as **`API_BASE_URL`**.
+## 3. Get the Neon connection strings (you need both)
 
-## 2. Import the repo on Vercel
+Neon dashboard → your project → **Connection Details** → toggle **"Pooled
+connection"** to see both variants:
 
-1. [Vercel Dashboard](https://vercel.com/new) → import this Git repository.
-2. **Root directory:** **`frontend`** (where `frontend/package.json` lives).
-3. **Build / Output:** defaults for Next.js (no Docker output on Vercel).
+| Use | Connection | Why |
+|---|---|---|
+| **Runtime** (`DATABASE_URL` in Vercel) | **Pooled** (hostname has `-pooler`) | Vercel functions are short-lived and run many in parallel — without PgBouncer in front, they exhaust Neon's connection limit fast. The app also switches SQLAlchemy to `NullPool` when it detects `VERCEL=1` (see `backend/app/db/session.py`), which only helps if the URL is already the pooled one. |
+| **Migrations** (run from your machine / CI) | **Direct** (no `-pooler`) | Schema changes (`alembic upgrade head`) run once, not per-request — run them against the direct connection to avoid any pooler edge cases with DDL. |
 
-## 3. Environment variables (Vercel → Settings → Environment Variables)
+Both are `postgresql://...` — SQLAlchemy needs the `+psycopg2` driver marker:
 
-| Name | Value | Notes |
-|------|--------|--------|
-| `API_BASE_URL` | `https://your-api-host.example` | **No trailing slash.** HTTPS origin of FastAPI (Render, Vercel API project, etc.). |
-| `NEXT_PUBLIC_APP_URL` | `https://your-app.vercel.app` | Public URL of **this** Next app (same host users open in the browser). |
+```
+postgresql+psycopg2://USER:PASSWORD@HOST/DBNAME?sslmode=require
+```
 
-`API_INTERNAL_URL` is still supported if unset; prefer **`API_BASE_URL`**.
+## 4. Run migrations (Vercel does not run these for you)
 
-On Vercel, if **`API_BASE_URL` is omitted**, the app falls back to a built-in default API host for production convenience—**set `API_BASE_URL` explicitly** whenever your API URL can change (staging, new domain, new backend project).
+Unlike the Docker image (`docker-entrypoint.sh` runs `alembic upgrade head` on
+every container start), a Vercel serverless function has no startup hook —
+migrations must be run **manually**, once per schema change, from your machine
+or a CI step:
 
-Add the same values for **Preview** and **Production** as appropriate.
+```bash
+cd backend
+DATABASE_URL="<Neon DIRECT connection string>" alembic upgrade head
+```
 
-## 4. Deploy
+Do this **before** deploying code that depends on the new schema, and again any
+time you add a migration.
 
-Push or deploy from the dashboard. If login fails, check **`API_BASE_URL`** and that **`GET /health`** on the API works over HTTPS.
+## 5. Deploy
 
-## 5. Production checklist
+Push to the branch Vercel is tracking, or `vercel --prod` from `backend/`.
+Verify with:
 
-- Strong **`JWT_SECRET`** on the API.
-- **`CORS_ORIGINS`** on the API includes your Next app origin(s) if anything calls the API from the browser.
-- Neon: **`sslmode=require`** in **`DATABASE_URL`**.
+```bash
+curl https://<your-project>.vercel.app/health
+curl https://<your-project>.vercel.app/health/db
+```
+
+Then set `API_BASE_URL=https://<your-project>.vercel.app` in the **frontend's**
+Netlify environment variables (see `deploy/netlify.md`).
+
+## Known limitations of this setup
+
+- **Cold starts.** The first request after idle time pays a Python interpreter +
+  dependency import cost. Fine for an MVP; if it matters later, look at Vercel's
+  Fluid Compute or move the API to an always-on host (Render/Fly/ECS —
+  `deploy/render.md` / `deploy/ecs/README.md` still work unchanged).
+- **Request duration limits.** Default execution limits are short (10s Hobby /
+  60s Pro, longer with Fluid Compute). Not an issue for normal API calls; watch
+  it if KYC document uploads to S3/MinIO are slow on a poor connection.
+- **Request body size limits.** Vercel caps request body size per plan (a few
+  MB). `UPLOAD_MAX_BYTES` defaults to 8 MB in the app — if uploads fail with a
+  413 before reaching the app, lower `UPLOAD_MAX_BYTES` or check your plan's
+  limit.
+- **No background jobs.** The dispatch-window expiry is a lazy sweep on read
+  (see `backend/app/routers/jobs.py`), not a cron — this already works fine on
+  serverless since it doesn't depend on a long-running process.

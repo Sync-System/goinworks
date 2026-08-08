@@ -1,0 +1,12 @@
+# GO In Works frontend — Netlify (Next.js App Router via @netlify/plugin-nextjs).
+# Set "Base directory" = frontend in Site settings if this file isn't picked up
+# automatically (Netlify looks for netlify.toml inside the configured base dir).
+
+[build]
+  command = "npm run build"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

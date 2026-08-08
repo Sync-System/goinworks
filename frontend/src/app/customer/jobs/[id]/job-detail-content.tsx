@@ -48,7 +48,7 @@ export function JobDetailContent({ job, compact }: { job: JobDetail; compact?: b
         </p>
       )}
 
-      {!(compact && job.status === "in_progress") && (
+      {!(compact && (job.status === "in_progress" || job.status === "pending_completion")) && (
         <section>
           <h2 className={compact ? "text-xs font-semibold uppercase tracking-wider text-neutral-500" : "text-xl font-black text-neutral-950"}>
             Offers

@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.deps import get_current_user
-from app.models import Bid, Job, JobLiveLocation, User, WalletLedger, WorkerWallet
+from app.models import Bid, Job, JobLiveLocation, User, WalletLedger, WorkerSkill, WorkerWallet
 from app.profile_completion import refresh_profile_completed, worker_profile_block_detail
 from app.schemas import BidCreateIn, JobCreateIn, JobSiteIn, JobTrackingIn
 
@@ -24,6 +24,50 @@ def _require_customer(user: User) -> None:
 def _require_worker(user: User) -> None:
     if user.role != "worker":
         raise HTTPException(status_code=403, detail="Only workers can do this")
+
+
+def _dispatch_window() -> timedelta:
+    return timedelta(minutes=get_settings().DISPATCH_WINDOW_MINUTES)
+
+
+def _expire_stale_jobs(db: Session) -> None:
+    """Lazy sweep: open jobs past their broadcast window become `expired`.
+
+    Called at the top of read endpoints so expiry happens without a background worker.
+    """
+    now = datetime.now(UTC)
+    result = db.execute(
+        update(Job)
+        .where(Job.status == "open", Job.expires_at.is_not(None), Job.expires_at < now)
+        .values(status="expired")
+    )
+    if result.rowcount:
+        db.commit()
+
+
+def _worker_skill_set(db: Session, user_id: UUID) -> set[str]:
+    rows = db.execute(select(WorkerSkill.skill).where(WorkerSkill.user_id == user_id)).scalars().all()
+    return set(rows)
+
+
+def _matched_worker_count(db: Session, job: Job) -> int:
+    """Available, profile-complete workers in the job's city whose skills cover it."""
+    return int(
+        db.scalar(
+            select(func.count(func.distinct(User.id)))
+            .select_from(User)
+            .join(WorkerSkill, WorkerSkill.user_id == User.id)
+            .where(
+                User.role == "worker",
+                User.is_worker_available.is_(True),
+                User.profile_completed.is_(True),
+                User.kyc_status != "rejected",
+                User.city == job.city,
+                WorkerSkill.skill == job.category,
+            )
+        )
+        or 0
+    )
 
 
 def _assigned_worker_id(db: Session, job: Job) -> UUID | None:
@@ -96,7 +140,8 @@ def _job_card(db: Session, job: Job, bid: Bid | None = None) -> dict:
         "accepted_price_minor": job.accepted_price_minor,
         "platform_fee_minor": job.platform_fee_minor,
         "created_at": job.created_at.isoformat(),
-        "request_expires_at": (job.created_at + timedelta(seconds=30)).isoformat(),
+        "expires_at": job.expires_at.isoformat() if job.expires_at else None,
+        "request_expires_at": job.expires_at.isoformat() if job.expires_at else None,
         "bid": None
         if bid is None
         else {
@@ -117,6 +162,7 @@ def list_jobs(
     city: str | None = None,
     status: str | None = "open",
 ):
+    _expire_stale_jobs(db)
     q = select(Job).order_by(Job.created_at.desc())
     if country:
         q = q.where(Job.country == country.upper())
@@ -128,11 +174,49 @@ def list_jobs(
     return [_job_card(db, j) for j in rows]
 
 
+@router.get("/feed")
+def worker_feed(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Live requests for the signed-in worker.
+
+    Returns only open, non-expired jobs in the worker's city whose category matches
+    one of their skills and that they have not bid on yet. Empty while the worker is
+    marked unavailable (offline).
+    """
+    _require_worker(user)
+    _expire_stale_jobs(db)
+    window_minutes = get_settings().DISPATCH_WINDOW_MINUTES
+    if not user.is_worker_available:
+        return {"available": False, "window_minutes": window_minutes, "jobs": []}
+    skills = _worker_skill_set(db, user.id)
+    if not skills or not (user.city or "").strip():
+        return {"available": True, "window_minutes": window_minutes, "jobs": []}
+    now = datetime.now(UTC)
+    already_bid = select(Bid.job_id).where(Bid.worker_id == user.id)
+    rows = db.execute(
+        select(Job)
+        .where(
+            Job.status == "open",
+            Job.expires_at.is_not(None),
+            Job.expires_at > now,
+            Job.city == user.city,
+            Job.category.in_(skills),
+            Job.id.not_in(already_bid),
+        )
+        .order_by(Job.created_at.desc())
+        .limit(30)
+    ).scalars().all()
+    return {"available": True, "window_minutes": window_minutes, "jobs": [_job_card(db, j) for j in rows]}
+
+
 @router.get("/me")
 def my_jobs(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    _expire_stale_jobs(db)
     if user.role == "customer":
         rows = db.execute(
             select(Job).where(Job.customer_id == user.id).order_by(Job.created_at.desc())
@@ -179,13 +263,18 @@ def create_job(
         budget_max=body.budget_max,
         scheduled_at=body.scheduled_at,
         platform_fee_rate=Decimal(str(s.PLATFORM_FEE_RATE)),
+        expires_at=datetime.now(UTC) + _dispatch_window(),
         site_lat=site_lat,
         site_lng=site_lng,
     )
     db.add(job)
     db.commit()
     db.refresh(job)
-    return {"id": str(job.id)}
+    return {
+        "id": str(job.id),
+        "expires_at": job.expires_at.isoformat() if job.expires_at else None,
+        "matched_workers": _matched_worker_count(db, job),
+    }
 
 
 @router.get("/{job_id}/tracking")
@@ -194,11 +283,12 @@ def get_job_tracking(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Customer + assigned worker only. Active while job status is `in_progress`."""
+    """Customer + assigned worker only. Active while the job is in progress (including
+    while awaiting the customer's completion confirmation)."""
     job = db.get(Job, job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-    if job.status != "in_progress":
+    if job.status not in ("in_progress", "pending_completion"):
         raise HTTPException(status_code=400, detail="Live map is only available while the job is in progress")
     wid = _assigned_worker_id(db, job)
     if wid is None:
@@ -236,10 +326,10 @@ def post_job_tracking(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Assigned worker pushes GPS updates for this job only (InDrive-style moving pin)."""
+    """Assigned worker pushes GPS updates for this job only (live moving pin)."""
     _require_worker(user)
     job = db.get(Job, job_id)
-    if not job or job.status != "in_progress":
+    if not job or job.status not in ("in_progress", "pending_completion"):
         raise HTTPException(status_code=400, detail="Tracking only while job is in progress")
     wid = _assigned_worker_id(db, job)
     if wid is None or wid != user.id:
@@ -278,7 +368,7 @@ def patch_job_site(
     job = db.get(Job, job_id)
     if not job or job.customer_id != user.id:
         raise HTTPException(status_code=403, detail="Not your job")
-    if job.status not in ("open", "in_progress"):
+    if job.status not in ("open", "in_progress", "pending_completion"):
         raise HTTPException(status_code=400, detail="Job site can only be set while the job is open or in progress")
     job.site_lat = Decimal(str(body.lat))
     job.site_lng = Decimal(str(body.lng))
@@ -289,6 +379,7 @@ def patch_job_site(
 
 @router.get("/{job_id}")
 def get_job(job_id: UUID, db: Session = Depends(get_db)):
+    _expire_stale_jobs(db)
     job = db.get(Job, job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -315,6 +406,8 @@ def get_job(job_id: UUID, db: Session = Depends(get_db)):
         "site_lat": float(job.site_lat) if job.site_lat is not None else None,
         "site_lng": float(job.site_lng) if job.site_lng is not None else None,
         "created_at": job.created_at.isoformat(),
+        "expires_at": job.expires_at.isoformat() if job.expires_at else None,
+        "matched_workers": _matched_worker_count(db, job) if job.status == "open" else 0,
         "bids": [
             {
                 "id": str(b.id),
@@ -341,9 +434,27 @@ def create_bid(
     refresh_profile_completed(db, user)
     if not user.profile_completed:
         raise HTTPException(status_code=400, detail=worker_profile_block_detail(db, user))
+    if user.kyc_status == "rejected":
+        raise HTTPException(
+            status_code=403,
+            detail="Your KYC was rejected. Update your documents and re-submit before bidding.",
+        )
     job = db.get(Job, job_id)
     if not job or job.status != "open":
         raise HTTPException(status_code=400, detail="Job not open for bids")
+    if job.expires_at and job.expires_at < datetime.now(UTC):
+        job.status = "expired"
+        db.add(job)
+        db.commit()
+        raise HTTPException(status_code=400, detail="This job request has expired")
+    # The 10% platform fee is debited from the wallet when a bid is accepted, which
+    # can leave a balance negative. Block further bids until the worker tops up.
+    wallet = db.get(WorkerWallet, user.id)
+    if wallet and wallet.balance_minor < 0:
+        raise HTTPException(
+            status_code=402,
+            detail="Your wallet balance is negative. Top up your wallet to keep bidding.",
+        )
     exists = db.execute(
         select(Bid).where(Bid.job_id == job_id, Bid.worker_id == user.id)
     ).scalar_one_or_none()
@@ -373,8 +484,8 @@ def accept_bid(
     if not bid or bid.job_id != job_id or bid.status != "pending":
         raise HTTPException(status_code=400, detail="Invalid bid")
 
-    fee_rate = float(job.platform_fee_rate or Decimal("0.1"))
-    fee_minor = int(round(bid.amount * fee_rate))
+    fee_rate = job.platform_fee_rate or Decimal("0.1")
+    fee_minor = int((Decimal(bid.amount) * fee_rate).to_integral_value(rounding=ROUND_HALF_UP))
     price_minor = bid.amount
 
     db.execute(
@@ -415,6 +526,12 @@ def complete_job(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    """Dual-confirm: the assigned worker marks work done, then the customer confirms.
+
+    Neither side can unilaterally close a job — a worker can't self-certify
+    completion (and collect a review) and a customer marking it done is treated as
+    their own confirmation, so it finalizes immediately.
+    """
     job = db.get(Job, job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -423,13 +540,24 @@ def complete_job(
     is_assigned_worker = user.role == "worker" and wid == user.id
     if not is_customer_owner and not is_assigned_worker:
         raise HTTPException(status_code=403, detail="Not your job")
-    if job.status != "in_progress":
-        raise HTTPException(status_code=400, detail="Job must be in progress")
-    job.status = "completed"
-    _clear_job_tracking(db, job_id)
-    db.add(job)
-    db.commit()
-    return {"ok": True, "completed_by": user.role, "assigned_worker": _assigned_worker_profile(db, job)}
+
+    if is_customer_owner and job.status in ("in_progress", "pending_completion"):
+        job.status = "completed"
+        _clear_job_tracking(db, job_id)
+        db.add(job)
+        db.commit()
+        return {"ok": True, "status": job.status, "completed_by": user.role, "assigned_worker": _assigned_worker_profile(db, job)}
+
+    if is_assigned_worker and job.status == "in_progress":
+        job.status = "pending_completion"
+        db.add(job)
+        db.commit()
+        return {"ok": True, "status": job.status, "completed_by": user.role, "assigned_worker": _assigned_worker_profile(db, job)}
+
+    if is_assigned_worker and job.status == "pending_completion":
+        raise HTTPException(status_code=400, detail="Already marked done — waiting for customer to confirm")
+
+    raise HTTPException(status_code=400, detail="Job must be in progress")
 
 
 @router.post("/{job_id}/cancel")
@@ -439,13 +567,63 @@ def cancel_job(
     user: User = Depends(get_current_user),
 ):
     _require_customer(user)
-    job = db.get(Job, job_id)
+    job = db.execute(select(Job).where(Job.id == job_id).with_for_update()).scalar_one_or_none()
     if not job or job.customer_id != user.id:
         raise HTTPException(status_code=403, detail="Not your job")
     if job.status in ("completed", "cancelled"):
         raise HTTPException(status_code=400, detail="Cannot cancel")
+
+    # If a bid was already accepted, the platform fee was charged to the worker's
+    # wallet — cancelling after that point must refund it, or the worker eats a fee
+    # for work that never happened.
+    if job.status in ("in_progress", "pending_completion") and job.accepted_bid_id and job.platform_fee_minor:
+        bid = db.get(Bid, job.accepted_bid_id)
+        if bid:
+            bid.status = "cancelled"
+            db.add(bid)
+            w = db.get(WorkerWallet, bid.worker_id)
+            if not w:
+                w = WorkerWallet(user_id=bid.worker_id, balance_minor=0)
+            w.balance_minor += job.platform_fee_minor
+            db.add(w)
+            db.add(
+                WalletLedger(
+                    user_id=bid.worker_id,
+                    amount_minor=job.platform_fee_minor,
+                    entry_type="fee_refund",
+                    job_id=job.id,
+                    bid_id=bid.id,
+                    note="Platform fee refunded — job cancelled after acceptance",
+                )
+            )
+
     _clear_job_tracking(db, job_id)
     job.status = "cancelled"
     db.add(job)
     db.commit()
     return {"ok": True}
+
+
+@router.post("/{job_id}/repost")
+def repost_job(
+    job_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Re-broadcast an expired (or still-open) job for a fresh dispatch window."""
+    _require_customer(user)
+    job = db.get(Job, job_id)
+    if not job or job.customer_id != user.id:
+        raise HTTPException(status_code=403, detail="Not your job")
+    if job.status not in ("open", "expired"):
+        raise HTTPException(status_code=400, detail="Only open or expired jobs can be re-posted")
+    job.status = "open"
+    job.expires_at = datetime.now(UTC) + _dispatch_window()
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return {
+        "ok": True,
+        "expires_at": job.expires_at.isoformat() if job.expires_at else None,
+        "matched_workers": _matched_worker_count(db, job),
+    }

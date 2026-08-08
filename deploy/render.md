@@ -1,4 +1,9 @@
-# Deploy the HirKaar API on Render
+# Deploy the GO In Works API on Render (alternative to Vercel)
+
+The primary backend deploy target is **Vercel** (`deploy/vercel.md`, serverless).
+Use Render instead if you want an **always-on** API process — no cold starts,
+migrations run automatically on every deploy, and no request duration/body-size
+limits to work around.
 
 Use a Render **Web Service** with **Root directory** **`backend`** (uses `backend/Dockerfile`). **Postgres** is usually **[Neon](https://neon.tech)** or another managed database.
 

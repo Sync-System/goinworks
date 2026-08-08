@@ -36,7 +36,7 @@ export default async function Home() {
             </h1>
             <p className="max-w-xl text-base font-medium leading-7 text-neutral-800 md:text-lg">
               Post a job, receive worker offers, accept your best match, then track the professional live
-              until the work is done. HirKaar brings InDrive-style negotiation to local home services.
+              until the work is done. GO In Works brings live, transparent negotiation to local home services.
             </p>
             <div className="flex flex-wrap gap-3">
               <Link
@@ -105,7 +105,7 @@ export default async function Home() {
             Post. Compare. Accept. Track. Rate.
           </h2>
           <p className="mt-5 text-sm leading-7 text-neutral-300">
-            HirKaar keeps the service flow simple: customers choose the price they like, workers compete fairly,
+            GO In Works keeps the service flow simple: customers choose the price they like, workers compete fairly,
             and live tracking builds trust after the offer is accepted.
           </p>
         </div>

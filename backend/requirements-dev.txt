@@ -1,0 +1,7 @@
+# Test-only deps — not baked into the production image (see Dockerfile).
+# Install inside the running container before running tests:
+#   docker compose exec api pip install -r requirements-dev.txt
+#   docker compose exec api pytest
+-r requirements.txt
+pytest>=8.3.0
+httpx>=0.27.0

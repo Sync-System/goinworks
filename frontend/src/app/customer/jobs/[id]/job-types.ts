@@ -29,6 +29,8 @@ export type JobDetail = {
   budget_max: number;
   recommended_price?: number;
   status: string;
+  expires_at?: string | null;
+  matched_workers?: number;
   accepted_price_minor: number | null;
   platform_fee_minor: number | null;
   bids: JobBid[];

@@ -10,7 +10,7 @@ from app.db.session import get_db
 from app.deps import get_current_user
 from app.models import User, WorkerSkill
 from app.profile_completion import refresh_profile_completed
-from app.schemas import ProfilePatchIn, SkillsIn, UserOut, WorkerLocationIn
+from app.schemas import KycSubmitIn, ProfilePatchIn, SkillsIn, UserOut, WorkerLocationIn
 from app.serialize import user_to_out
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -40,8 +40,37 @@ def patch_me(
         user.cnic_number = body.cnic_number.strip() or None
     if body.cnic_photo_url is not None:
         user.cnic_photo_url = body.cnic_photo_url.strip() or None
+    if body.police_certificate_url is not None:
+        user.police_certificate_url = body.police_certificate_url.strip() or None
     if body.is_worker_available is not None and user.role == "worker":
         user.is_worker_available = body.is_worker_available
+    refresh_profile_completed(db, user)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user_to_out(user, db)
+
+
+@router.post("/me/kyc", response_model=UserOut)
+def submit_kyc(
+    body: KycSubmitIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> UserOut:
+    """Worker submits CNIC + police character certificate for admin verification.
+
+    Moves KYC to `pending` (from unverified/rejected). Already-verified workers keep
+    their status when they update documents.
+    """
+    if user.role != "worker":
+        raise HTTPException(status_code=403, detail="Only workers submit KYC")
+    user.cnic_number = body.cnic_number.strip()
+    user.cnic_photo_url = body.cnic_photo_url.strip()
+    user.police_certificate_url = body.police_certificate_url.strip()
+    if user.kyc_status != "verified":
+        user.kyc_status = "pending"
+        user.kyc_submitted_at = datetime.now(UTC)
+        user.kyc_rejection_reason = None
     refresh_profile_completed(db, user)
     db.add(user)
     db.commit()

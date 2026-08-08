@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiInternalBase } from "@/lib/api-internal";
 import { AUTH_COOKIE_NAME } from "@/lib/auth-cookie";
 
-const ALLOWED_PREFIX = new Set(["users", "jobs", "wallet", "reviews", "admin", "public"]);
+const ALLOWED_PREFIX = new Set(["users", "jobs", "wallet", "reviews", "admin", "public", "uploads"]);
 
 function targetPath(segments: string[]): string {
   return "/" + segments.join("/");

@@ -25,6 +25,14 @@ class User(Base):
     avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     cnic_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     cnic_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    police_certificate_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # unverified | pending | verified | rejected — set to pending on KYC submit, an
+    # admin moves it to verified/rejected.
+    kyc_status: Mapped[str] = mapped_column(Text, nullable=False, default="unverified")
+    kyc_submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    kyc_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    kyc_reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    kyc_rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_worker_available: Mapped[bool] = mapped_column(Boolean, default=True)
     featured_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     rating_sum: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
@@ -33,6 +41,9 @@ class User(Base):
     last_lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     last_lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     location_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_login_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class WorkerSkill(Base):
@@ -84,6 +95,8 @@ class Job(Base):
     accepted_price_minor: Mapped[int | None] = mapped_column(Integer, nullable=True)
     platform_fee_minor: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+    # End of the broadcast window; open jobs past this are swept to `expired`.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     site_lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     site_lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
 
@@ -122,4 +135,42 @@ class Review(Base):
     reviewee_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+
+
+class PhoneOtp(Base):
+    """Short-lived verification code for a phone number (registration for now)."""
+
+    __tablename__ = "phone_otps"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    phone: Mapped[str] = mapped_column(Text, nullable=False)
+    purpose: Mapped[str] = mapped_column(Text, nullable=False, default="register")
+    code_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+
+
+class WalletTopupRequest(Base):
+    """Worker-submitted top-up (JazzCash / Easypaisa / bank transfer) awaiting admin review.
+
+    This is the manual seam a real payment gateway (Safepay, JazzCash API, …) plugs
+    into later: an automated webhook would just create an already-approved row here
+    instead of a human clicking Approve.
+    """
+
+    __tablename__ = "wallet_topup_requests"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"))
+    amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    method: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # pending | approved | rejected
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="pending")
+    admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")

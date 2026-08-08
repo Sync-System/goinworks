@@ -2,31 +2,31 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: hirekaar-postgres
-  namespace: hirekaar
+  name: goinworks-postgres
+  namespace: goinworks
 spec:
   ports:
     - port: 5432
       targetPort: 5432
   clusterIP: None
   selector:
-    app: hirekaar-postgres
+    app: goinworks-postgres
 ---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: hirekaar-postgres
-  namespace: hirekaar
+  name: goinworks-postgres
+  namespace: goinworks
 spec:
-  serviceName: hirekaar-postgres
+  serviceName: goinworks-postgres
   replicas: 1
   selector:
     matchLabels:
-      app: hirekaar-postgres
+      app: goinworks-postgres
   template:
     metadata:
       labels:
-        app: hirekaar-postgres
+        app: goinworks-postgres
     spec:
       containers:
         - name: postgres
@@ -35,20 +35,20 @@ spec:
             - containerPort: 5432
           env:
             - name: POSTGRES_USER
-              value: hirekaar
+              value: goinworks
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: hirekaar-db-secret
+                  name: goinworks-db-secret
                   key: password
             - name: POSTGRES_DB
-              value: hirekaar
+              value: goinworks
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql
           readinessProbe:
             exec:
-              command: ["pg_isready", "-U", "hirekaar", "-d", "hirekaar"]
+              command: ["pg_isready", "-U", "goinworks", "-d", "goinworks"]
             initialDelaySeconds: 5
             periodSeconds: 5
   volumeClaimTemplates:

@@ -1,4 +1,4 @@
-"""Worker last known map position for customer nearby search (InDrive-style).
+"""Worker last known map position for customer nearby search.
 
 Revision ID: 20260509120000
 Revises: 20260508100000

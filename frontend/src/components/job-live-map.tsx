@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
-import { hirekaarApi } from "@/lib/api-browser";
+import { platformApi } from "@/lib/api-browser";
 
 type LeafletModule = typeof import("leaflet");
 
@@ -89,11 +89,18 @@ export function JobLiveMap(props: {
   const isCustomer = meRole === "customer" && meId === customerId;
   const isAssignedWorker =
     meRole === "worker" && meId != null && assignedWorkerId != null && meId === assignedWorkerId;
-  const showMap = jobStatus === "in_progress" && assignedWorkerId != null && (isCustomer || isAssignedWorker);
+  const showMap =
+    (jobStatus === "in_progress" || jobStatus === "pending_completion") &&
+    assignedWorkerId != null &&
+    (isCustomer || isAssignedWorker);
 
-  const routeStyle = immersive
-    ? { color: "#d9f99d", weight: 5, opacity: 0.92, lineCap: "round" as const, lineJoin: "round" as const }
-    : { color: "#059669", weight: 4, opacity: 0.85, lineCap: "round" as const, lineJoin: "round" as const };
+  const routeStyle = useMemo(
+    () =>
+      immersive
+        ? { color: "#d9f99d", weight: 5, opacity: 0.92, lineCap: "round" as const, lineJoin: "round" as const }
+        : { color: "#059669", weight: 4, opacity: 0.85, lineCap: "round" as const, lineJoin: "round" as const },
+    [immersive],
+  );
 
   const updateRoute = useCallback(
     async (L: LeafletModule, map: import("leaflet").Map, wlat: number, wlng: number, slat: number, slng: number) => {
@@ -177,7 +184,7 @@ export function JobLiveMap(props: {
     const L = leafletRef.current;
     const map = mapInstance.current;
     if (!L || !map) return;
-    const res = await fetch(hirekaarApi(`/jobs/${jobId}/tracking`));
+    const res = await fetch(platformApi(`/jobs/${jobId}/tracking`));
     if (!res.ok) return;
     const d = (await res.json()) as TrackingPayload;
     await applyFromPayload(L, map, d);
@@ -187,7 +194,7 @@ export function JobLiveMap(props: {
     const L = leafletRef.current;
     const map = mapInstance.current;
     if (!L || !map) return;
-    const res = await fetch(hirekaarApi(`/jobs/${jobId}/tracking`));
+    const res = await fetch(platformApi(`/jobs/${jobId}/tracking`));
     if (!res.ok) return;
     const d = (await res.json()) as TrackingPayload;
     const siteOk = d.site_lat != null && d.site_lng != null;
@@ -219,7 +226,7 @@ export function JobLiveMap(props: {
       const now = Date.now();
       if (now - lastPost.current < POST_THROTTLE_MS) return;
       lastPost.current = now;
-      const res = await fetch(hirekaarApi(`/jobs/${jobId}/tracking`), {
+      const res = await fetch(platformApi(`/jobs/${jobId}/tracking`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ lat, lng }),
@@ -241,7 +248,7 @@ export function JobLiveMap(props: {
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const { latitude, longitude } = pos.coords;
-        const res = await fetch(hirekaarApi(`/jobs/${jobId}/site`), {
+        const res = await fetch(platformApi(`/jobs/${jobId}/site`), {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ lat: latitude, lng: longitude }),

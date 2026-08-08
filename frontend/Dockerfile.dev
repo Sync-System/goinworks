@@ -1,4 +1,4 @@
-# HirKaar frontend — local dev (hot reload). Build context = `frontend/`.
+# GO In Works frontend — local dev (hot reload). Build context = `frontend/`.
 #
 #   docker compose up web
 #

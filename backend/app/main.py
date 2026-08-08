@@ -8,11 +8,28 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import text
 
 from app.core.config import get_settings
-from app.routers import admin, auth, jobs, public, reviews, users, wallet
+from app.routers import admin, auth, jobs, public, reviews, uploads, users, wallet
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_JWT = "change-me-use-openssl-rand-hex-32"
+
+
+def _init_sentry() -> None:
+    """No-op unless SENTRY_DSN is set — safe to leave enabled in every environment."""
+    dsn = (get_settings().SENTRY_DSN or "").strip()
+    if not dsn:
+        return
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=dsn,
+        environment=get_settings().ENVIRONMENT,
+        traces_sample_rate=0.1,
+    )
+
+
+_init_sentry()
 
 
 @asynccontextmanager
@@ -27,7 +44,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="HirKaar API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="GO In Works API", version="0.2.0", lifespan=lifespan)
 
 s = get_settings()
 app.add_middleware(
@@ -45,6 +62,7 @@ app.include_router(wallet.router)
 app.include_router(admin.router)
 app.include_router(reviews.router)
 app.include_router(public.router)
+app.include_router(uploads.router)
 
 
 @app.get("/", include_in_schema=True)
@@ -106,7 +124,7 @@ def status_dashboard():
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>HirKaar API — Status</title>
+  <title>GO In Works API — Status</title>
   <style>
     body {{ font-family: system-ui, sans-serif; margin: 0; background: #f5f5ef; color: #171717; }}
     main {{ max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem; }}
@@ -121,7 +139,7 @@ def status_dashboard():
 </head>
 <body>
   <main>
-    <h1>HirKaar API</h1>
+    <h1>GO In Works API</h1>
     <p class="sub">Live status · JSON: <a href="/health">/health</a> · <a href="/health/db">/health/db</a></p>
     <section>
       <div class="row">
@@ -147,7 +165,7 @@ def status_dashboard():
 @app.get("/v1/meta")
 def meta():
     return {
-        "market": "in_drive_style_skilled_labour",
+        "market": "skilled_labour_marketplace",
         "primary_country": "PK",
         "platform_fee_rate": get_settings().PLATFORM_FEE_RATE,
     }

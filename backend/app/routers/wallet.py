@@ -1,13 +1,14 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.deps import get_current_user
-from app.models import User, WalletLedger, WorkerWallet
-from app.schemas import BoostIn, TopUpIn
+from app.models import User, WalletLedger, WalletTopupRequest, WorkerWallet
+from app.schemas import BoostIn, TopUpIn, TopupRequestIn
 
 router = APIRouter(prefix="/wallet", tags=["wallet"])
 
@@ -59,6 +60,58 @@ def topup(
     db.add(w)
     db.commit()
     return {"balance_minor": w.balance_minor}
+
+
+@router.post("/topup/request")
+def request_topup(
+    body: TopupRequestIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Worker submits a JazzCash/Easypaisa/bank top-up for admin review.
+
+    No money moves here — the wallet is credited only once an admin verifies the
+    transfer and approves it (`POST /admin/topups/{id}/approve`). This is the
+    manual seam a real payment gateway webhook plugs into later.
+    """
+    if user.role != "worker":
+        raise HTTPException(status_code=403, detail="Wallet is for workers")
+    req = WalletTopupRequest(
+        user_id=user.id,
+        amount_minor=body.amount_minor,
+        method=body.method,
+        provider_reference=(body.provider_reference or "").strip() or None,
+    )
+    db.add(req)
+    db.commit()
+    db.refresh(req)
+    return {"id": str(req.id), "status": req.status}
+
+
+@router.get("/topup/requests")
+def my_topup_requests(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    if user.role != "worker":
+        raise HTTPException(status_code=403, detail="Wallet is for workers")
+    rows = db.execute(
+        select(WalletTopupRequest)
+        .where(WalletTopupRequest.user_id == user.id)
+        .order_by(WalletTopupRequest.created_at.desc())
+        .limit(20)
+    ).scalars().all()
+    return [
+        {
+            "id": str(r.id),
+            "amount_minor": r.amount_minor,
+            "method": r.method,
+            "status": r.status,
+            "admin_note": r.admin_note,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]
 
 
 @router.post("/boost")

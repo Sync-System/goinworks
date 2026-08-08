@@ -3,7 +3,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 
-import { hirekaarApi } from "@/lib/api-browser";
+import { platformApi } from "@/lib/api-browser";
 
 /** Push one GPS fix to the API so customers can find this worker in “nearby” search. */
 export function WorkerShareLocation() {
@@ -13,7 +13,7 @@ export function WorkerShareLocation() {
     void (async () => {
       setBusy(true);
       try {
-        const res = await fetch(hirekaarApi("/users/me/location"), {
+        const res = await fetch(platformApi("/users/me/location"), {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ lat, lng }),
@@ -52,7 +52,7 @@ export function WorkerShareLocation() {
     <div className="hk-card">
       <h3 className="text-lg font-black tracking-tight text-neutral-950">Share location once</h3>
       <p className="mt-1 text-xs leading-5 text-neutral-600">
-        Lets customers search nearby workers (like InDrive). Share again when you move to a new area. Live tracking
+        Lets customers search nearby workers. Share again when you move to a new area. Live tracking
         starts automatically after a customer accepts your offer.
       </p>
       <button

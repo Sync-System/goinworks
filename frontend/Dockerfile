@@ -1,7 +1,7 @@
-# HirKaar frontend — Next.js production (standalone).
-# Build context must be the `frontend/` directory (set Root Directory = `frontend` on Vercel / in CI).
+# GO In Works frontend — Next.js production (standalone).
+# Build context must be the `frontend/` directory (set Root Directory = `frontend` on Netlify / in CI).
 #
-#   docker build -f Dockerfile -t hirekaar-web \
+#   docker build -f Dockerfile -t goinworks-web \
 #     --build-arg NEXT_PUBLIC_APP_URL=https://your-site.example \
 #     .
 #   (run from ./frontend)

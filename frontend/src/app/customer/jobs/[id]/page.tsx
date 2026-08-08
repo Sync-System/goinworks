@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { JobActions } from "@/app/customer/jobs/[id]/job-actions";
 import { JobDetailContent } from "@/app/customer/jobs/[id]/job-detail-content";
+import { JobDispatchStatus } from "@/app/customer/jobs/[id]/job-dispatch-status";
 import { JobImmersiveTracking } from "@/app/customer/jobs/[id]/job-immersive-tracking";
 import type { JobDetail } from "@/app/customer/jobs/[id]/job-types";
 import { JobLiveMap } from "@/components/job-live-map";
@@ -20,7 +21,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
   const assigned = job.assigned_worker_id ?? null;
 
   const immersive =
-    job.status === "in_progress" &&
+    (job.status === "in_progress" || job.status === "pending_completion") &&
     assigned != null &&
     myId != null &&
     ((role === "customer" && isOwner) || (role === "worker" && myId === assigned));
@@ -45,6 +46,16 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
       <div className="hk-card mt-6 md:p-8">
         <JobDetailContent job={job} />
       </div>
+
+      {isOwner && (job.status === "open" || job.status === "expired") && (
+        <JobDispatchStatus
+          jobId={job.id}
+          status={job.status}
+          expiresAt={job.expires_at}
+          matchedWorkers={job.matched_workers}
+          bidCount={job.bids.filter((b) => b.status === "pending").length}
+        />
+      )}
 
       <JobLiveMap
         layout="embedded"

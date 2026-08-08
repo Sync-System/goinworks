@@ -50,7 +50,7 @@ def workers_nearby(
     stale_minutes: int = Query(30, ge=5, le=180, description="Ignore worker locations older than this"),
 ):
     """
-    InDrive-style nearby discovery.
+    Live nearby discovery.
 
     - **lat + lng**: rank workers by straight-line distance (km) who recently shared location.
     - **city** only: workers in that city (no distance) — useful before GPS permission.

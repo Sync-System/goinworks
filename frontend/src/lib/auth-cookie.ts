@@ -1,8 +1,8 @@
 /** Session cookie written by `/api/auth/login` and `/api/auth/register`. */
-export const AUTH_COOKIE_NAME = "hk_token";
+export const AUTH_COOKIE_NAME = "giw_token";
 
 export function authCookieSecure(): boolean {
-  return process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
+  return process.env.NODE_ENV === "production";
 }
 
 /** Options shared by set + clear so browsers reliably drop the cookie. */

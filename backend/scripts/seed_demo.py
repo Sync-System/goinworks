@@ -31,7 +31,7 @@ from sqlalchemy import delete, select
 
 from app.core.security import hash_password
 from app.db.session import get_session_factory
-from app.models import User, WorkerSkill, WorkerWallet
+from app.models import User, WalletLedger, WorkerSkill, WorkerWallet
 
 DEMO_PASSWORD = "Demo1234!"
 
@@ -62,6 +62,10 @@ def upsert_user(
         if role == "worker":
             row.cnic_number = row.cnic_number or "4220123456789"
             row.cnic_photo_url = row.cnic_photo_url or "https://example.com/cnic-demo.jpg"
+            row.police_certificate_url = row.police_certificate_url or "https://example.com/police-cert-demo.pdf"
+            row.kyc_status = "verified"
+            row.kyc_submitted_at = row.kyc_submitted_at or datetime.now(UTC)
+            row.kyc_reviewed_at = datetime.now(UTC)
         else:
             row.cnic_number = None
             row.cnic_photo_url = None
@@ -77,6 +81,10 @@ def upsert_user(
             profile_completed=True,
             cnic_number="4220123456789" if role == "worker" else None,
             cnic_photo_url="https://example.com/cnic-demo.jpg" if role == "worker" else None,
+            police_certificate_url="https://example.com/police-cert-demo.pdf" if role == "worker" else None,
+            kyc_status="verified" if role == "worker" else "unverified",
+            kyc_submitted_at=datetime.now(UTC) if role == "worker" else None,
+            kyc_reviewed_at=datetime.now(UTC) if role == "worker" else None,
         )
         db.add(u)
     db.flush()
@@ -84,7 +92,17 @@ def upsert_user(
         sync_worker_skills(db, u.id, skills)
     if with_wallet or role == "worker":
         if not db.get(WorkerWallet, u.id):
+            # Ledger entry alongside the credit so admin reconciliation (balance ==
+            # sum of ledger) stays clean for demo data, same as a real top-up would.
             db.add(WorkerWallet(user_id=u.id, balance_minor=50_000))
+            db.add(
+                WalletLedger(
+                    user_id=u.id,
+                    amount_minor=50_000,
+                    entry_type="topup",
+                    note="Demo seed initial balance",
+                )
+            )
     if role == "worker":
         # Karachi area demo pin so customers can test "nearby" without a real device.
         u.last_lat = Decimal("24.8607")

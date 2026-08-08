@@ -1,3 +1,5 @@
+export type JobStatus = "open" | "in_progress" | "pending_completion" | "completed" | "cancelled" | "expired";
+
 export interface Job {
   id: string;
   customer_id: string;
@@ -5,6 +7,7 @@ export interface Job {
   title: string;
   description: string;
   category: string;
+  country?: string;
   city: string;
   area: string;
   budget_min: number;
@@ -12,10 +15,12 @@ export interface Job {
   recommended_price?: number;
   accepted_price_minor?: number | null;
   platform_fee_minor?: number | null;
-  status: "open" | "in_progress" | "completed" | "cancelled";
+  status: JobStatus;
   scheduled_at: string | null;
   created_at: string;
-  request_expires_at?: string;
+  expires_at?: string | null;
+  request_expires_at?: string | null;
+  matched_workers?: number;
   bid?: {
     id: string;
     amount: number;
@@ -25,6 +30,8 @@ export interface Job {
     created_at: string;
   } | null;
 }
+
+export type KycStatus = "unverified" | "pending" | "verified" | "rejected";
 
 export const CATEGORIES = [
   "electrician",

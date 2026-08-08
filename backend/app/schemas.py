@@ -9,11 +9,17 @@ class RegisterIn(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=120)
     password: str = Field(..., min_length=8, max_length=128)
     role: str = Field(..., pattern="^(customer|worker)$")
+    otp_code: str = Field(..., min_length=4, max_length=8)
 
 
 class LoginIn(BaseModel):
     phone: str
     password: str
+
+
+class OtpRequestIn(BaseModel):
+    phone: str = Field(..., min_length=8, max_length=20)
+    purpose: str = Field("register", pattern="^(register)$")
 
 
 class TokenOut(BaseModel):
@@ -32,6 +38,11 @@ class UserOut(BaseModel):
     avatar_url: str | None
     cnic_number: str | None
     cnic_photo_url: str | None
+    police_certificate_url: str | None = None
+    kyc_status: str = "unverified"
+    kyc_submitted_at: datetime | None = None
+    kyc_reviewed_at: datetime | None = None
+    kyc_rejection_reason: str | None = None
     is_worker_available: bool
     featured_until: datetime | None
     rating_avg: float
@@ -45,7 +56,20 @@ class ProfilePatchIn(BaseModel):
     avatar_url: str | None = None
     cnic_number: str | None = Field(None, max_length=20)
     cnic_photo_url: str | None = None
+    police_certificate_url: str | None = None
     is_worker_available: bool | None = None
+
+
+class KycSubmitIn(BaseModel):
+    """Worker submits identity + police character certificate for verification."""
+
+    cnic_number: str = Field(..., min_length=6, max_length=20)
+    cnic_photo_url: str = Field(..., min_length=1)
+    police_certificate_url: str = Field(..., min_length=1)
+
+
+class KycRejectIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
 
 
 class SkillsIn(BaseModel):
@@ -85,6 +109,16 @@ class ReviewCreateIn(BaseModel):
 
 class TopUpIn(BaseModel):
     amount_minor: int = Field(..., gt=0, description="PKR whole amount (same unit as bids)")
+
+
+class TopupRequestIn(BaseModel):
+    amount_minor: int = Field(..., gt=0, description="PKR whole amount (same unit as bids)")
+    method: str = Field(..., pattern="^(jazzcash|easypaisa|bank_transfer)$")
+    provider_reference: str | None = Field(None, max_length=200, description="Transaction ID / reference from the payment app")
+
+
+class TopupRejectIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
 
 
 class BoostIn(BaseModel):

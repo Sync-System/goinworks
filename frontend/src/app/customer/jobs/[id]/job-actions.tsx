@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import toast from "react-hot-toast";
 
-import { hirekaarApi } from "@/lib/api-browser";
+import { platformApi } from "@/lib/api-browser";
 
 type Bid = { id: string; worker_id: string; amount: number; status: string };
 
@@ -42,7 +42,7 @@ export function JobActions(props: {
     e.preventDefault();
     setBusy("bid");
     try {
-      const res = await fetch(hirekaarApi(`/jobs/${jobId}/bids`), {
+      const res = await fetch(platformApi(`/jobs/${jobId}/bids`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount, message: message || null, eta: null }),
@@ -62,7 +62,7 @@ export function JobActions(props: {
   async function acceptBid(bidId: string) {
     setBusy(bidId);
     try {
-      const res = await fetch(hirekaarApi(`/jobs/${jobId}/accept/${bidId}`), { method: "POST" });
+      const res = await fetch(platformApi(`/jobs/${jobId}/accept/${bidId}`), { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(formatApiError(data));
@@ -78,13 +78,18 @@ export function JobActions(props: {
   async function completeJob() {
     setBusy("complete");
     try {
-      const res = await fetch(hirekaarApi(`/jobs/${jobId}/complete`), { method: "POST" });
+      const res = await fetch(platformApi(`/jobs/${jobId}/complete`), { method: "POST" });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
         toast.error(formatApiError(data));
         return;
       }
-      toast.success(isAssignedWorker ? "Work marked done — customer can rate you now" : "Job completed");
+      const status = (data as { status?: string }).status;
+      toast.success(
+        status === "pending_completion"
+          ? "Marked as done — waiting for the customer to confirm"
+          : "Job completed",
+      );
       router.refresh();
     } finally {
       setBusy(null);
@@ -109,7 +114,7 @@ export function JobActions(props: {
             Your offer
           </h3>
           <p className={dark ? "mt-1 text-xs text-neutral-500" : "mt-1 text-sm text-neutral-500"}>
-            Name your price — customer picks one professional (InDrive-style bidding).
+            Name your price — customer picks one professional (live bidding).
           </p>
           {myBid ? (
             <p className={dark ? "mt-3 text-sm text-lime-200/90" : "mt-3 text-sm font-bold text-neutral-700"}>
@@ -191,19 +196,39 @@ export function JobActions(props: {
         </div>
       )}
 
-      {(isOwner || isAssignedWorker) && jobStatus === "in_progress" && (
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={completeJob}
-          className={
-            dark
-              ? "w-full rounded-2xl border border-white/15 bg-white/10 py-3.5 text-sm font-semibold text-white backdrop-blur hover:bg-white/15 disabled:opacity-40"
-              : "hk-btn-primary"
-          }
-        >
-          {busy === "complete" ? "Saving…" : isAssignedWorker ? "Mark work done" : "Mark job complete"}
-        </button>
+      {(isOwner || isAssignedWorker) && (jobStatus === "in_progress" || jobStatus === "pending_completion") && (
+        <>
+          {isAssignedWorker && jobStatus === "pending_completion" ? (
+            <p
+              className={
+                dark
+                  ? "rounded-2xl border border-white/10 bg-white/[0.06] p-4 text-sm text-neutral-300"
+                  : "rounded-2xl bg-neutral-100 p-4 text-sm font-bold text-neutral-600"
+              }
+            >
+              Marked as done — waiting for the customer to confirm completion.
+            </p>
+          ) : (
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={completeJob}
+              className={
+                dark
+                  ? "w-full rounded-2xl border border-white/15 bg-white/10 py-3.5 text-sm font-semibold text-white backdrop-blur hover:bg-white/15 disabled:opacity-40"
+                  : "hk-btn-primary"
+              }
+            >
+              {busy === "complete"
+                ? "Saving…"
+                : isOwner && jobStatus === "pending_completion"
+                  ? "Confirm completion"
+                  : isAssignedWorker
+                    ? "Mark work done"
+                    : "Mark job complete"}
+            </button>
+          )}
+        </>
       )}
     </div>
   );

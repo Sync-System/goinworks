@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "HirKaar — Skilled workers, fair bids",
+  title: "GO In Works — Skilled workers, fair bids",
   description:
     "Post jobs, receive bids from nearby workers in Pakistan, and hire at the price that works for you.",
 };
