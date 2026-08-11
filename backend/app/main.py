@@ -32,6 +32,39 @@ def _init_sentry() -> None:
 _init_sentry()
 
 
+def _run_migrations() -> None:
+    """Apply pending Alembic migrations on startup.
+
+    Docker has `docker-entrypoint.sh` run `alembic upgrade head` before `uvicorn`
+    starts — a serverless host (Vercel) has no equivalent startup script. Called
+    at module import time (below), not from `lifespan`: Vercel's Python runtime
+    wraps this ASGI app with a minimal adapter that isn't guaranteed to invoke the
+    ASGI lifespan protocol the way a real server does, but `import app.main` is
+    guaranteed to run exactly once per cold start on every platform (Vercel,
+    Docker, `uvicorn`, pytest). Idempotent: once the DB is at head, this is a
+    cheap no-op (one version check) on every subsequent cold start. A failure
+    here is logged but does not stop the app from serving requests that don't
+    depend on the missing schema (e.g. `/health`).
+    """
+    try:
+        from pathlib import Path
+
+        from alembic import command
+        from alembic.config import Config
+
+        backend_dir = Path(__file__).resolve().parents[1]
+        cfg = Config(str(backend_dir / "alembic.ini"))
+        cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+        cfg.set_main_option("path_separator", "os")
+        command.upgrade(cfg, "head")
+        logger.info("Alembic migrations up to date")
+    except Exception:
+        logger.exception("Auto-migration failed — check DATABASE_URL / DB connectivity")
+
+
+_run_migrations()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     s = get_settings()
