@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -5,10 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.deps import get_current_user
 from app.models import Bid, Job, User, WalletLedger, WalletTopupRequest, WorkerSkill, WorkerWallet
 from app.schemas import KycRejectIn, TopupRejectIn
+from app.seed_demo import seed_demo_users
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -35,6 +38,28 @@ def _kyc_row(db: Session, u: User) -> dict:
         "kyc_reviewed_at": u.kyc_reviewed_at.isoformat() if u.kyc_reviewed_at else None,
         "kyc_rejection_reason": u.kyc_rejection_reason,
     }
+
+
+@router.post("/seed-demo")
+def admin_seed_demo(db: Session = Depends(get_db)):
+    """Create/refresh the 3 demo accounts (admin/customer/worker) over HTTP.
+
+    No auth required — there's no admin account to authenticate as on a freshly
+    migrated, empty database, which is exactly when this is needed (e.g. Vercel,
+    where there's no shell to run `scripts/seed_demo.py`). Guarded the same way
+    the CLI script is: refuses on ENVIRONMENT=production unless ALLOW_DEMO_SEED=1
+    is also set, so this can't be hit by accident (or by a stranger) once real
+    users exist.
+    """
+    s = get_settings()
+    if (s.ENVIRONMENT or "development").lower() in ("production", "prod"):
+        if os.environ.get("ALLOW_DEMO_SEED", "").strip().lower() not in ("1", "true", "yes"):
+            raise HTTPException(
+                status_code=403,
+                detail="Set ALLOW_DEMO_SEED=1 to seed demo users in production.",
+            )
+    lines = seed_demo_users(db)
+    return {"ok": True, "seeded": lines}
 
 
 @router.get("/stats")
